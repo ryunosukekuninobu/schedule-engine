@@ -1,0 +1,85 @@
+<?php
+
+namespace Calema\ScheduleEngine\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use Calema\ScheduleEngine\Services\ScheduleService;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class CalendarController extends Controller
+{
+    public function __construct(
+        protected ScheduleService $scheduleService
+    ) {}
+
+    /**
+     * Get calendar view data
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after:start',
+            'type' => 'nullable|string',
+        ]);
+
+        $tenantId = session('tenant_id');
+        $startDate = Carbon::parse($validated['start']);
+        $endDate = Carbon::parse($validated['end']);
+        $type = $validated['type'] ?? null;
+
+        $instances = $this->scheduleService->getCalendarInstances($tenantId, $startDate, $endDate, $type);
+
+        // Format for FullCalendar or similar libraries
+        $events = $instances->map(function ($instance) {
+            return [
+                'id' => $instance->id,
+                'title' => $instance->schedulable->name ?? 'スケジュール',
+                'start' => $instance->scheduled_at->toIso8601String(),
+                'end' => $instance->scheduled_at->copy()->addMinutes($instance->duration_minutes)->toIso8601String(),
+                'backgroundColor' => $this->getStatusColor($instance->status),
+                'borderColor' => $this->getStatusColor($instance->status),
+                'extendedProps' => [
+                    'status' => $instance->status,
+                    'status_display' => $instance->status_display,
+                    'location' => $instance->location,
+                    'instructor' => $instance->instructor?->name,
+                    'participants' => [
+                        'current' => $instance->current_participants,
+                        'max' => $instance->max_participants,
+                        'available' => $instance->available_spots,
+                    ],
+                    'is_full' => $instance->isFull(),
+                    'is_exception' => $instance->is_exception,
+                    'schedulable_type' => $instance->schedulable_type,
+                ],
+            ];
+        });
+
+        return response()->json($events);
+    }
+
+    /**
+     * Get status color for calendar display
+     */
+    protected function getStatusColor(string $status): string
+    {
+        return match($status) {
+            'scheduled' => '#3b82f6', // blue
+            'cancelled' => '#ef4444', // red
+            'completed' => '#10b981', // green
+            'in_progress' => '#f59e0b', // amber
+            default => '#6b7280', // gray
+        };
+    }
+
+    /**
+     * Show calendar view
+     */
+    public function show()
+    {
+        return view('schedule-engine::calendar.index');
+    }
+}

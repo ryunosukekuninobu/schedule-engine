@@ -1,0 +1,139 @@
+name: schedule-engine
+package: calema/schedule-engine
+version: 1.0.0
+description: Schedule management engine with recurring patterns and API integration for class schedules, events, and reservations
+author: Calema Team
+license: MIT
+
+repository:
+  type: vcs
+  url: https://github.com/ryunosukekuninobu/schedule-engine.git
+
+features:
+  - Recurring schedule templates (daily, weekly, biweekly, monthly)
+  - Automatic schedule instance generation
+  - RESTful API for external module integration
+  - Calendar view with FullCalendar.js
+  - Participant capacity tracking
+  - Schedule status management (scheduled, cancelled, completed)
+  - Exception dates handling
+  - Instructor assignment
+  - Location management
+  - Polymorphic scheduling (works with any schedulable entity)
+
+dependencies:
+  - calema/multi-tenancy
+  - calema/design-system
+
+database:
+  migrations:
+    - 2025_01_22_000020_create_schedule_templates_table
+    - 2025_01_22_000021_create_schedule_instances_table
+    - 2025_01_22_000022_create_recurrence_rules_table
+
+routes:
+  api:
+    - POST /api/schedules/templates - Create template
+    - GET /api/schedules/templates - List templates
+    - GET /api/schedules/templates/{id} - Get template
+    - PUT /api/schedules/templates/{id} - Update template
+    - DELETE /api/schedules/templates/{id} - Delete template
+    - POST /api/schedules/templates/{id}/generate - Generate instances
+    - POST /api/schedules/instances - Create instance
+    - GET /api/schedules/instances - List instances
+    - GET /api/schedules/instances/{id} - Get instance
+    - PUT /api/schedules/instances/{id} - Update instance
+    - DELETE /api/schedules/instances/{id} - Cancel instance
+    - GET /api/schedules/calendar - Get calendar data
+  web:
+    - GET /schedules/calendar - Calendar view
+
+models:
+  - ScheduleTemplate
+  - ScheduleInstance
+  - RecurrenceRule
+
+services:
+  - ScheduleService
+
+configuration:
+  default_settings:
+    default_duration: 60
+    max_generation_limit: 365
+    allow_participant_tracking: true
+    allow_instructor_assignment: true
+    allow_location_management: true
+    allow_exception_dates: true
+
+mcp_tools:
+  - name: create_schedule_template
+    description: Create a recurring schedule template
+    parameters:
+      - schedulable_type
+      - schedulable_id
+      - name
+      - recurrence_pattern
+      - recurrence_data
+      - start_date
+      - end_date
+      - duration_minutes
+
+  - name: generate_schedule_instances
+    description: Generate schedule instances from a template
+    parameters:
+      - template_id
+      - until_date (optional)
+
+  - name: cancel_schedule_instance
+    description: Cancel a schedule instance
+    parameters:
+      - instance_id
+      - reason (optional)
+
+  - name: get_calendar_schedules
+    description: Get schedules for calendar display
+    parameters:
+      - tenant_id
+      - start_date
+      - end_date
+      - type (optional)
+
+use_cases:
+  - class_schedules: "毎週木曜日16:00のサッカークラス"
+  - biweekly_events: "隔週土曜日10:00のイベント"
+  - monthly_meetings: "毎月1日の定例会議"
+  - custom_schedules: "特定期間の不規則なスケジュール"
+  - exception_handling: "祝日や休校日の除外"
+
+integration_examples:
+  class_management: |
+    // クラス作成時に自動的にスケジュールを生成
+    $response = Http::post('/api/schedules/templates', [
+        'schedulable_type' => 'class',
+        'schedulable_id' => $class->id,
+        'name' => 'サッカー U-12',
+        'recurrence_pattern' => 'weekly',
+        'recurrence_data' => [
+            'day_of_week' => 4,
+            'time' => '16:00'
+        ],
+        'start_date' => '2025-02-01',
+        'end_date' => '2025-12-31',
+        'duration_minutes' => 60,
+        'location' => 'グラウンドA',
+        'max_participants' => 20
+    ]);
+
+installation:
+  composer: composer require calema/schedule-engine
+  publish: php artisan vendor:publish --tag=schedule-engine-config
+  migrate: php artisan migrate
+
+tags:
+  - schedule
+  - calendar
+  - recurring
+  - api
+  - automation
+  - class-management
+  - event-management
