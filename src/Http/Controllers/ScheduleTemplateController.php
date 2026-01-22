@@ -8,8 +8,10 @@ use Calema\ScheduleEngine\Models\RecurrenceRule;
 use Calema\ScheduleEngine\Services\ScheduleService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class ScheduleTemplateController extends Controller
 {
@@ -18,11 +20,92 @@ class ScheduleTemplateController extends Controller
     ) {}
 
     /**
+     * Show the form for creating a new template
+     */
+    public function create(): View
+    {
+        return view('schedule-engine::templates.create');
+    }
+
+    /**
+     * Store a newly created template from web form
+     */
+    public function storeWeb(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'recurrence_pattern' => 'required|in:daily,weekly,biweekly,monthly',
+            'day_of_week' => 'nullable|integer|min:0|max:6',
+            'time' => 'required',
+            'duration_minutes' => 'required|integer|min:1',
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date|after:start_date',
+            'location' => 'nullable|string',
+            'max_participants' => 'nullable|integer|min:1',
+            'schedulable_type' => 'required|string',
+            'schedulable_id' => 'required|integer',
+            'auto_generate' => 'nullable|boolean',
+        ]);
+
+        $tenantId = auth()->user()->tenant_id;
+
+        DB::beginTransaction();
+        try {
+            // Prepare recurrence data
+            $recurrenceData = [
+                'time' => $validated['time'],
+            ];
+
+            if (in_array($validated['recurrence_pattern'], ['weekly', 'biweekly'])) {
+                $recurrenceData['day_of_week'] = $validated['day_of_week'] ?? 1;
+            }
+
+            $template = ScheduleTemplate::create([
+                'tenant_id' => $tenantId,
+                'schedulable_type' => $validated['schedulable_type'],
+                'schedulable_id' => $validated['schedulable_id'],
+                'name' => $validated['name'],
+                'description' => $validated['description'] ?? null,
+                'recurrence_pattern' => $validated['recurrence_pattern'],
+                'recurrence_data' => $recurrenceData,
+                'start_date' => $validated['start_date'],
+                'end_date' => $validated['end_date'] ?? null,
+                'duration_minutes' => $validated['duration_minutes'],
+                'location' => $validated['location'] ?? null,
+                'max_participants' => $validated['max_participants'] ?? null,
+                'is_active' => true,
+            ]);
+
+            // Create recurrence rule
+            $this->createRecurrenceRule($template, $request);
+
+            // Auto-generate instances if requested
+            if ($request->get('auto_generate')) {
+                $untilDate = Carbon::parse($validated['start_date'])->addMonths(3);
+                $instances = $this->scheduleService->generateInstances($template, $untilDate);
+                $count = $this->scheduleService->saveInstances($instances);
+            }
+
+            DB::commit();
+
+            return redirect()
+                ->route('schedules.calendar')
+                ->with('success', '繰り返しスケジュールを作成しました' . (isset($count) ? "（{$count}件生成）" : ''));
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()
+                ->withInput()
+                ->withErrors(['error' => 'スケジュールの作成に失敗しました: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
      * Display a listing of templates
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         $templates = ScheduleTemplate::forTenant($tenantId)
             ->with(['schedulable', 'instructor', 'recurrenceRules'])
@@ -59,7 +142,7 @@ class ScheduleTemplateController extends Controller
             'metadata' => 'nullable|array',
         ]);
 
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         DB::beginTransaction();
         try {
@@ -92,7 +175,7 @@ class ScheduleTemplateController extends Controller
      */
     public function show(ScheduleTemplate $template): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($template->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);
@@ -108,7 +191,7 @@ class ScheduleTemplateController extends Controller
      */
     public function update(Request $request, ScheduleTemplate $template): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($template->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);
@@ -140,7 +223,7 @@ class ScheduleTemplateController extends Controller
      */
     public function destroy(ScheduleTemplate $template): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($template->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);
@@ -174,7 +257,7 @@ class ScheduleTemplateController extends Controller
      */
     public function generate(Request $request, ScheduleTemplate $template): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($template->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);

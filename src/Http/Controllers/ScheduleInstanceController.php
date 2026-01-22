@@ -5,8 +5,11 @@ namespace Calema\ScheduleEngine\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Calema\ScheduleEngine\Models\ScheduleInstance;
 use Calema\ScheduleEngine\Services\ScheduleService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class ScheduleInstanceController extends Controller
 {
@@ -15,11 +18,61 @@ class ScheduleInstanceController extends Controller
     ) {}
 
     /**
+     * Show the form for creating a new instance
+     */
+    public function create(Request $request): View
+    {
+        return view('schedule-engine::instances.create');
+    }
+
+    /**
+     * Store a newly created instance from web form
+     */
+    public function storeWeb(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'scheduled_date' => 'required|date',
+            'scheduled_time' => 'required',
+            'duration_minutes' => 'required|integer|min:1',
+            'location' => 'nullable|string',
+            'max_participants' => 'nullable|integer|min:1',
+            'schedulable_type' => 'nullable|string',
+            'schedulable_id' => 'nullable|integer',
+        ]);
+
+        $tenantId = auth()->user()->tenant_id;
+
+        try {
+            // Combine date and time
+            $scheduledAt = Carbon::parse($validated['scheduled_date'] . ' ' . $validated['scheduled_time']);
+
+            $instance = ScheduleInstance::create([
+                'tenant_id' => $tenantId,
+                'schedulable_type' => $validated['schedulable_type'] ?? null,
+                'schedulable_id' => $validated['schedulable_id'] ?? null,
+                'scheduled_at' => $scheduledAt,
+                'duration_minutes' => $validated['duration_minutes'],
+                'location' => $validated['location'] ?? null,
+                'max_participants' => $validated['max_participants'] ?? null,
+                'status' => 'scheduled',
+            ]);
+
+            return redirect()
+                ->route('schedules.calendar')
+                ->with('success', 'スケジュールを作成しました');
+        } catch (\Exception $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['error' => 'スケジュールの作成に失敗しました: ' . $e->getMessage()]);
+        }
+    }
+
+    /**
      * Display a listing of instances
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         $instances = ScheduleInstance::forTenant($tenantId)
             ->with(['schedulable', 'instructor', 'template'])
@@ -44,12 +97,14 @@ class ScheduleInstanceController extends Controller
     /**
      * Store a newly created instance
      */
-    public function store(Request $request): JsonResponse
+    public function store(Request $request): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
-            'schedulable_type' => 'required|string',
-            'schedulable_id' => 'required|integer',
-            'scheduled_at' => 'required|date',
+            'schedulable_type' => 'nullable|string',
+            'schedulable_id' => 'nullable|integer',
+            'scheduled_at' => 'nullable|date',
+            'scheduled_date' => 'nullable|date',
+            'scheduled_time' => 'nullable',
             'duration_minutes' => 'required|integer|min:1',
             'location' => 'nullable|string',
             'instructor_id' => 'nullable|exists:users,id',
@@ -57,18 +112,61 @@ class ScheduleInstanceController extends Controller
             'metadata' => 'nullable|array',
         ]);
 
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
-        $instance = ScheduleInstance::create([
-            ...$validated,
-            'tenant_id' => $tenantId,
-            'status' => 'scheduled',
-        ]);
+        try {
+            // Handle scheduled_at from API or combine scheduled_date + scheduled_time from form
+            if (isset($validated['scheduled_at'])) {
+                $scheduledAt = Carbon::parse($validated['scheduled_at']);
+            } elseif (isset($validated['scheduled_date']) && isset($validated['scheduled_time'])) {
+                $scheduledAt = Carbon::parse($validated['scheduled_date'] . ' ' . $validated['scheduled_time']);
+            } else {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'scheduled_at または scheduled_date と scheduled_time が必要です',
+                    ], 422);
+                } else {
+                    return back()
+                        ->withInput()
+                        ->withErrors(['error' => '日付と時刻を入力してください']);
+                }
+            }
 
-        return response()->json([
-            'message' => 'スケジュールを作成しました',
-            'instance' => $instance,
-        ], 201);
+            $instance = ScheduleInstance::create([
+                'tenant_id' => $tenantId,
+                'schedulable_type' => $validated['schedulable_type'],
+                'schedulable_id' => $validated['schedulable_id'],
+                'scheduled_at' => $scheduledAt,
+                'duration_minutes' => $validated['duration_minutes'],
+                'location' => $validated['location'] ?? null,
+                'instructor_id' => $validated['instructor_id'] ?? null,
+                'max_participants' => $validated['max_participants'] ?? null,
+                'metadata' => $validated['metadata'] ?? null,
+                'status' => 'scheduled',
+            ]);
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'スケジュールを作成しました',
+                    'instance' => $instance,
+                ], 201);
+            } else {
+                return redirect()
+                    ->route('schedules.calendar')
+                    ->with('success', 'スケジュールを作成しました');
+            }
+        } catch (\Exception $e) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'スケジュールの作成に失敗しました',
+                    'error' => $e->getMessage(),
+                ], 500);
+            } else {
+                return back()
+                    ->withInput()
+                    ->withErrors(['error' => 'スケジュールの作成に失敗しました: ' . $e->getMessage()]);
+            }
+        }
     }
 
     /**
@@ -76,7 +174,7 @@ class ScheduleInstanceController extends Controller
      */
     public function show(ScheduleInstance $instance): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($instance->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);
@@ -92,7 +190,7 @@ class ScheduleInstanceController extends Controller
      */
     public function update(Request $request, ScheduleInstance $instance): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($instance->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);
@@ -121,7 +219,7 @@ class ScheduleInstanceController extends Controller
      */
     public function destroy(Request $request, ScheduleInstance $instance): JsonResponse
     {
-        $tenantId = session('tenant_id');
+        $tenantId = auth()->user()->tenant_id;
 
         if ($instance->tenant_id !== $tenantId) {
             return response()->json(['message' => 'Unauthorized'], 403);

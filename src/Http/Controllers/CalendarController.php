@@ -19,46 +19,67 @@ class CalendarController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'start' => 'required|date',
-            'end' => 'required|date|after:start',
-            'type' => 'nullable|string',
-        ]);
+        try {
+            // Parse dates directly from request (FullCalendar sends ISO 8601 format)
+            $start = $request->input('start');
+            $end = $request->input('end');
+            $type = $request->input('type');
 
-        $tenantId = session('tenant_id');
-        $startDate = Carbon::parse($validated['start']);
-        $endDate = Carbon::parse($validated['end']);
-        $type = $validated['type'] ?? null;
+            if (!$start || !$end) {
+                return response()->json([
+                    'error' => 'start and end parameters are required',
+                    'received' => $request->all()
+                ], 422);
+            }
 
-        $instances = $this->scheduleService->getCalendarInstances($tenantId, $startDate, $endDate, $type);
+            // Fix URL decoding issue: + becomes space, so convert back
+            $start = str_replace(' ', '+', $start);
+            $end = str_replace(' ', '+', $end);
 
-        // Format for FullCalendar or similar libraries
-        $events = $instances->map(function ($instance) {
-            return [
-                'id' => $instance->id,
-                'title' => $instance->schedulable->name ?? 'スケジュール',
-                'start' => $instance->scheduled_at->toIso8601String(),
-                'end' => $instance->scheduled_at->copy()->addMinutes($instance->duration_minutes)->toIso8601String(),
-                'backgroundColor' => $this->getStatusColor($instance->status),
-                'borderColor' => $this->getStatusColor($instance->status),
-                'extendedProps' => [
-                    'status' => $instance->status,
-                    'status_display' => $instance->status_display,
-                    'location' => $instance->location,
-                    'instructor' => $instance->instructor?->name,
-                    'participants' => [
-                        'current' => $instance->current_participants,
-                        'max' => $instance->max_participants,
-                        'available' => $instance->available_spots,
+            $tenantId = auth()->user()->tenant_id;
+            $startDate = Carbon::parse($start);
+            $endDate = Carbon::parse($end);
+
+                $instances = $this->scheduleService->getCalendarInstances($tenantId, $startDate, $endDate, $type);
+
+            // Format for FullCalendar or similar libraries
+            $events = $instances->map(function ($instance) {
+                return [
+                    'id' => $instance->id,
+                    'title' => $instance->schedulable?->name ?? 'スケジュール',
+                    'start' => $instance->scheduled_at->toIso8601String(),
+                    'end' => $instance->scheduled_at->copy()->addMinutes($instance->duration_minutes)->toIso8601String(),
+                    'backgroundColor' => $this->getStatusColor($instance->status),
+                    'borderColor' => $this->getStatusColor($instance->status),
+                    'extendedProps' => [
+                        'status' => $instance->status,
+                        'status_display' => $instance->status_display,
+                        'location' => $instance->location,
+                        'instructor' => $instance->instructor?->name,
+                        'participants' => [
+                            'current' => $instance->current_participants,
+                            'max' => $instance->max_participants,
+                            'available' => $instance->available_spots,
+                        ],
+                        'is_full' => $instance->isFull(),
+                        'is_exception' => $instance->is_exception,
+                        'schedulable_type' => $instance->schedulable_type,
                     ],
-                    'is_full' => $instance->isFull(),
-                    'is_exception' => $instance->is_exception,
-                    'schedulable_type' => $instance->schedulable_type,
-                ],
-            ];
-        });
+                ];
+            });
 
-        return response()->json($events);
+            return response()->json($events->values());
+        } catch (\Exception $e) {
+            \Log::error('Calendar API error: ' . $e->getMessage(), [
+                'request' => $request->all(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'error' => $e->getMessage(),
+                'request' => $request->all()
+            ], 500);
+        }
     }
 
     /**

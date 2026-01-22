@@ -5,7 +5,7 @@ use Calema\ScheduleEngine\Http\Controllers\ScheduleInstanceController;
 use Calema\ScheduleEngine\Http\Controllers\CalendarController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['api', 'auth:sanctum'])->prefix('api/schedules')->group(function () {
+Route::middleware(['web', 'auth'])->prefix('api/schedules')->group(function () {
     // Schedule Templates
     Route::prefix('templates')->name('schedules.templates.')->group(function () {
         Route::get('/', [ScheduleTemplateController::class, 'index'])->name('index');

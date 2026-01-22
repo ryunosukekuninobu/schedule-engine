@@ -29,17 +29,43 @@
 
         <main>
             <div class="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-                <!-- Filters -->
+                <!-- Success Message -->
+                @if(session('success'))
+                    <div class="mb-6 rounded-md bg-green-50 p-4">
+                        <div class="flex">
+                            <div class="flex-shrink-0">
+                                <svg class="h-5 w-5 text-green-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                                </svg>
+                            </div>
+                            <div class="ml-3">
+                                <p class="text-sm font-medium text-green-800">{{ session('success') }}</p>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                <!-- Filters and Actions -->
                 <div class="bg-white rounded-xl shadow-lg p-4 mb-6">
-                    <div class="flex items-center space-x-4">
-                        <div>
-                            <label for="typeFilter" class="block text-sm font-medium text-gray-700 mb-1">表示タイプ</label>
-                            <select id="typeFilter" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
-                                <option value="">すべて</option>
-                                <option value="class">クラス</option>
-                                <option value="event">イベント</option>
-                                <option value="reservation">予約</option>
-                            </select>
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-4">
+                            <div>
+                                <label for="typeFilter" class="block text-sm font-medium text-gray-700 mb-1">表示タイプ</label>
+                                <select id="typeFilter" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                    <option value="">すべて</option>
+                                    <option value="class">クラス</option>
+                                    <option value="event">イベント</option>
+                                    <option value="reservation">予約</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-3">
+                            <a href="{{ route('schedules.instances.create') }}" class="px-4 py-2 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-bold hover:shadow-lg transition-all">
+                                📌 単発スケジュール
+                            </a>
+                            <a href="{{ route('schedules.templates.create') }}" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg font-bold hover:shadow-lg transition-all">
+                                📅 繰り返しスケジュール
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -97,7 +123,7 @@
                 height: 'auto',
                 events: function(info, successCallback, failureCallback) {
                     const type = typeFilter.value;
-                    const url = `/api/schedules/calendar?start=${info.startStr}&end=${info.endStr}${type ? '&type=' + type : ''}`;
+                    const url = `/api/schedules/calendar?start=${encodeURIComponent(info.startStr)}&end=${encodeURIComponent(info.endStr)}${type ? '&type=' + encodeURIComponent(type) : ''}`;
 
                     fetch(url, {
                         headers: {
