@@ -22,6 +22,13 @@ class ScheduleInstanceController extends Controller
      */
     public function create(Request $request): View
     {
+        $user = auth()->user();
+
+        // 生徒はスケジュール作成不可
+        if ($user->hasRole('student')) {
+            abort(403, '生徒ユーザはスケジュールを作成できません。');
+        }
+
         return view('schedule-engine::instances.create');
     }
 
@@ -30,6 +37,13 @@ class ScheduleInstanceController extends Controller
      */
     public function storeWeb(Request $request): RedirectResponse
     {
+        $user = auth()->user();
+
+        // 生徒はスケジュール作成不可
+        if ($user->hasRole('student')) {
+            abort(403, '生徒ユーザはスケジュールを作成できません。');
+        }
+
         $validated = $request->validate([
             'scheduled_date' => 'required|date',
             'scheduled_time' => 'required',

@@ -68,6 +68,7 @@
                             </div>
                             @endif
                         </div>
+                        @if(Auth::user()->hasRole('company_admin') || Auth::user()->hasRole('system_admin') || Auth::user()->hasRole('teacher'))
                         <div class="flex items-center space-x-3">
                             <a href="{{ route('schedules.instances.create') }}" class="px-4 py-2 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-bold hover:shadow-lg transition-all">
                                 📌 単発スケジュール
@@ -76,6 +77,7 @@
                                 📅 繰り返しスケジュール
                             </a>
                         </div>
+                        @endif
                     </div>
                 </div>
 
