@@ -240,7 +240,7 @@ class ScheduleService
     /**
      * Get schedule instances for calendar view
      */
-    public function getCalendarInstances(int $tenantId, Carbon $startDate, Carbon $endDate, ?string $type = null): Collection
+    public function getCalendarInstances(int $tenantId, Carbon $startDate, Carbon $endDate, ?string $type = null, ?array $classIds = null): Collection
     {
         $query = ScheduleInstance::forTenant($tenantId)
             ->betweenDates($startDate, $endDate)
@@ -249,6 +249,16 @@ class ScheduleService
 
         if ($type) {
             $query->where('schedulable_type', $type);
+        }
+
+        // Filter by specific class IDs if provided
+        if ($classIds !== null) {
+            $query->where(function ($q) use ($classIds) {
+                $q->where(function ($subQ) use ($classIds) {
+                    $subQ->where('schedulable_type', 'Calema\\ClassManagement\\Models\\ClassCourse')
+                        ->whereIn('schedulable_id', $classIds);
+                });
+            });
         }
 
         return $query->get();

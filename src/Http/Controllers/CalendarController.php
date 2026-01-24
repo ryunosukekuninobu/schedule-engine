@@ -24,6 +24,7 @@ class CalendarController extends Controller
             $start = $request->input('start');
             $end = $request->input('end');
             $type = $request->input('type');
+            $myClassesOnly = $request->input('my_classes_only', false);
 
             if (!$start || !$end) {
                 return response()->json([
@@ -40,7 +41,30 @@ class CalendarController extends Controller
             $startDate = Carbon::parse($start);
             $endDate = Carbon::parse($end);
 
-                $instances = $this->scheduleService->getCalendarInstances($tenantId, $startDate, $endDate, $type);
+            // Get user's classes if filtering by my classes
+            $userClassIds = null;
+            if ($myClassesOnly) {
+                $user = auth()->user();
+
+                // Check if user is a student
+                if ($user->hasRole('student')) {
+                    $userClassIds = \Calema\ClassManagement\Models\ClassEnrollment::where('user_id', $user->id)
+                        ->where('status', 'active')
+                        ->pluck('class_course_id')
+                        ->toArray();
+                }
+                // Check if user is a teacher/instructor
+                elseif ($user->hasRole('teacher')) {
+                    // Get classes where user is an instructor in schedule instances
+                    $userClassIds = \Calema\ScheduleEngine\Models\ScheduleInstance::where('instructor_id', $user->id)
+                        ->where('schedulable_type', 'Calema\\ClassManagement\\Models\\ClassCourse')
+                        ->distinct()
+                        ->pluck('schedulable_id')
+                        ->toArray();
+                }
+            }
+
+            $instances = $this->scheduleService->getCalendarInstances($tenantId, $startDate, $endDate, $type, $userClassIds);
 
             // Format for FullCalendar or similar libraries
             $events = $instances->map(function ($instance) {

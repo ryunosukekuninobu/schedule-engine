@@ -58,6 +58,15 @@
                                     <option value="reservation">予約</option>
                                 </select>
                             </div>
+                            @if(Auth::user()->hasRole('student') || Auth::user()->hasRole('teacher'))
+                            <div class="flex items-center space-x-2">
+                                <label class="inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="myClassesOnly" class="sr-only peer">
+                                    <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                                    <span class="ms-3 text-sm font-medium text-gray-700">自分のクラスのみ</span>
+                                </label>
+                            </div>
+                            @endif
                         </div>
                         <div class="flex items-center space-x-3">
                             <a href="{{ route('schedules.instances.create') }}" class="px-4 py-2 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg font-bold hover:shadow-lg transition-all">
@@ -104,6 +113,7 @@
         document.addEventListener('DOMContentLoaded', function() {
             const calendarEl = document.getElementById('calendar');
             const typeFilter = document.getElementById('typeFilter');
+            const myClassesOnlyToggle = document.getElementById('myClassesOnly');
 
             const calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'dayGridMonth',
@@ -123,7 +133,16 @@
                 height: 'auto',
                 events: function(info, successCallback, failureCallback) {
                     const type = typeFilter.value;
-                    const url = `/api/schedules/calendar?start=${encodeURIComponent(info.startStr)}&end=${encodeURIComponent(info.endStr)}${type ? '&type=' + encodeURIComponent(type) : ''}`;
+                    const myClassesOnly = myClassesOnlyToggle ? myClassesOnlyToggle.checked : false;
+                    let url = `/api/schedules/calendar?start=${encodeURIComponent(info.startStr)}&end=${encodeURIComponent(info.endStr)}`;
+
+                    if (type) {
+                        url += `&type=${encodeURIComponent(type)}`;
+                    }
+
+                    if (myClassesOnly) {
+                        url += `&my_classes_only=1`;
+                    }
 
                     fetch(url, {
                         headers: {
@@ -156,6 +175,13 @@
             typeFilter.addEventListener('change', function() {
                 calendar.refetchEvents();
             });
+
+            // Refresh calendar when my classes only toggle changes
+            if (myClassesOnlyToggle) {
+                myClassesOnlyToggle.addEventListener('change', function() {
+                    calendar.refetchEvents();
+                });
+            }
 
             window.showEventDetails = function(event) {
                 const props = event.extendedProps;
