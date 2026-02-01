@@ -14,6 +14,7 @@ class ScheduleInstance extends Model
     protected $fillable = [
         'template_id',
         'tenant_id',
+        'name',
         'schedulable_type',
         'schedulable_id',
         'scheduled_at',
@@ -24,6 +25,11 @@ class ScheduleInstance extends Model
         'current_participants',
         'status',
         'is_exception',
+        'is_recurring',
+        'recurrence_pattern',
+        'recurrence_data',
+        'recurrence_start_date',
+        'recurrence_end_date',
         'cancellation_reason',
         'metadata',
     ];
@@ -31,10 +37,14 @@ class ScheduleInstance extends Model
     protected $casts = [
         'scheduled_at' => 'datetime',
         'metadata' => 'array',
+        'recurrence_data' => 'array',
         'is_exception' => 'boolean',
+        'is_recurring' => 'boolean',
         'duration_minutes' => 'integer',
         'max_participants' => 'integer',
         'current_participants' => 'integer',
+        'recurrence_start_date' => 'date',
+        'recurrence_end_date' => 'date',
     ];
 
     /**
